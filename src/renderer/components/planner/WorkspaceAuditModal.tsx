@@ -152,6 +152,7 @@ export const WorkspaceAuditModal: React.FC<WorkspaceAuditModalProps> = ({
       const res = await window.focusStudyAPI.requestAIException({
         appName: justifyingFor.appName,
         title: justifyingFor.title,
+        domain: justifyingFor.domain,
         subject: subjectName || '',
         blockTitle: blockTitle || '',
         reason: justifyReason.trim(),

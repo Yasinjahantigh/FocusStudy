@@ -68,71 +68,35 @@ const DEFAULT_DATA: StorageData = {
     ai: {
       baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
       apiKey: '',
-      model: 'gemma-4-31b-it',
+      model: 'gemini-3.5-flash-lite',
     },
     audio: { ...DEFAULT_AUDIO },
     extensionId: '',
   },
   weeklyBlocks: [
-    // Saturday
-    { id: 'sat_school', dayOfWeek: 'saturday', subject: 'مدرسه', title: 'مدرسه', durationMinutes: 330, startTime: '08:00', tasks: [], allowedApps: [] },
-    { id: 'sat_hesaban', dayOfWeek: 'saturday', subject: 'حسابان', title: 'حسابان', durationMinutes: 90, startTime: '16:00', tasks: [], allowedApps: [] },
-    { id: 'sat_shimi', dayOfWeek: 'saturday', subject: 'شیمی', title: 'شیمی', durationMinutes: 90, startTime: '18:00', tasks: [], allowedApps: [] },
-    { id: 'sat_fizik', dayOfWeek: 'saturday', subject: 'فیزیک', title: 'فیزیک', durationMinutes: 90, startTime: '20:00', tasks: [], allowedApps: [] },
-    { id: 'sat_jobrani', dayOfWeek: 'saturday', subject: 'جبرانی', title: 'جبرانی', durationMinutes: 90, startTime: '22:00', tasks: [], allowedApps: [] },
-    { id: 'sat_routine', dayOfWeek: 'saturday', subject: 'روتین', title: 'روتین آخر شب', durationMinutes: 60, startTime: '23:30', tasks: [], allowedApps: [] },
-
-    // Sunday
-    { id: 'sun_school', dayOfWeek: 'sunday', subject: 'مدرسه', title: 'مدرسه', durationMinutes: 330, startTime: '08:00', tasks: [], allowedApps: [] },
-    { id: 'sun_hesaban', dayOfWeek: 'sunday', subject: 'حسابان', title: 'حسابان', durationMinutes: 90, startTime: '16:00', tasks: [], allowedApps: [] },
-    { id: 'sun_shimi', dayOfWeek: 'sunday', subject: 'شیمی', title: 'شیمی', durationMinutes: 90, startTime: '18:00', tasks: [], allowedApps: [] },
-    { id: 'sun_fizik', dayOfWeek: 'sunday', subject: 'فیزیک', title: 'فیزیک', durationMinutes: 90, startTime: '20:00', tasks: [], allowedApps: [] },
-    { id: 'sun_jobrani', dayOfWeek: 'sunday', subject: 'جبرانی', title: 'جبرانی', durationMinutes: 90, startTime: '22:00', tasks: [], allowedApps: [] },
-    { id: 'sun_routine', dayOfWeek: 'sunday', subject: 'روتین', title: 'روتین آخر شب', durationMinutes: 60, startTime: '23:30', tasks: [], allowedApps: [] },
-
-    // Monday
-    { id: 'mon_hesaban_1', dayOfWeek: 'monday', subject: 'حسابان', title: 'حسابان (نوبت اول)', durationMinutes: 90, startTime: '08:00', tasks: [], allowedApps: [] },
-    { id: 'mon_hesaban_2', dayOfWeek: 'monday', subject: 'حسابان', title: 'حسابان (نوبت دوم)', durationMinutes: 90, startTime: '10:00', tasks: [], allowedApps: [] },
-    { id: 'mon_shimi', dayOfWeek: 'monday', subject: 'شیمی', title: 'شیمی', durationMinutes: 90, startTime: '12:00', tasks: [], allowedApps: [] },
-    { id: 'mon_fizik', dayOfWeek: 'monday', subject: 'فیزیک', title: 'فیزیک', durationMinutes: 90, startTime: '16:00', tasks: [], allowedApps: [] },
-    { id: 'mon_jobrani_1', dayOfWeek: 'monday', subject: 'جبرانی', title: 'جبرانی (ویژه)', durationMinutes: 90, startTime: '18:00', tasks: [], allowedApps: [] },
-    { id: 'mon_jobrani_2', dayOfWeek: 'monday', subject: 'جبرانی', title: 'جبرانی (نوبت دوم)', durationMinutes: 90, startTime: '20:00', tasks: [], allowedApps: [] },
-    { id: 'mon_jobrani_3', dayOfWeek: 'monday', subject: 'جبرانی', title: 'جبرانی (نوبت سوم)', durationMinutes: 90, startTime: '22:00', tasks: [], allowedApps: [] },
-    { id: 'mon_routine', dayOfWeek: 'monday', subject: 'روتین', title: 'روتین آخر شب', durationMinutes: 60, startTime: '23:30', tasks: [], allowedApps: [] },
-
-    // Tuesday
-    { id: 'tue_school', dayOfWeek: 'tuesday', subject: 'مدرسه', title: 'مدرسه', durationMinutes: 330, startTime: '08:00', tasks: [], allowedApps: [] },
-    { id: 'tue_hesaban', dayOfWeek: 'tuesday', subject: 'حسابان', title: 'حسابان', durationMinutes: 90, startTime: '16:00', tasks: [], allowedApps: [] },
-    { id: 'tue_shimi', dayOfWeek: 'tuesday', subject: 'شیمی', title: 'شیمی', durationMinutes: 90, startTime: '18:00', tasks: [], allowedApps: [] },
-    { id: 'tue_fizik', dayOfWeek: 'tuesday', subject: 'فیزیک', title: 'فیزیک', durationMinutes: 90, startTime: '20:00', tasks: [], allowedApps: [] },
-    { id: 'tue_jobrani', dayOfWeek: 'tuesday', subject: 'جبرانی', title: 'جبرانی', durationMinutes: 90, startTime: '22:00', tasks: [], allowedApps: [] },
-    { id: 'tue_routine', dayOfWeek: 'tuesday', subject: 'روتین', title: 'روتین آخر شب', durationMinutes: 60, startTime: '23:30', tasks: [], allowedApps: [] },
-
-    // Wednesday
-    { id: 'wed_school', dayOfWeek: 'wednesday', subject: 'مدرسه', title: 'مدرسه', durationMinutes: 330, startTime: '08:00', tasks: [], allowedApps: [] },
-    { id: 'wed_hesaban', dayOfWeek: 'wednesday', subject: 'حسابان', title: 'حسابان', durationMinutes: 90, startTime: '16:00', tasks: [], allowedApps: [] },
-    { id: 'wed_shimi', dayOfWeek: 'wednesday', subject: 'شیمی', title: 'شیمی', durationMinutes: 90, startTime: '18:00', tasks: [], allowedApps: [] },
-    { id: 'wed_fizik', dayOfWeek: 'wednesday', subject: 'فیزیک', title: 'فیزیک', durationMinutes: 90, startTime: '20:00', tasks: [], allowedApps: [] },
-    { id: 'wed_jobrani', dayOfWeek: 'wednesday', subject: 'جبرانی', title: 'جبرانی', durationMinutes: 90, startTime: '22:00', tasks: [], allowedApps: [] },
-    { id: 'wed_routine', dayOfWeek: 'wednesday', subject: 'روتین', title: 'روتین آخر شب', durationMinutes: 60, startTime: '23:30', tasks: [], allowedApps: [] },
-
-    // Thursday
-    { id: 'thu_school', dayOfWeek: 'thursday', subject: 'مدرسه', title: 'مدرسه', durationMinutes: 330, startTime: '08:00', tasks: [], allowedApps: [] },
-    { id: 'thu_hesaban', dayOfWeek: 'thursday', subject: 'حسابان', title: 'حسابان', durationMinutes: 90, startTime: '16:00', tasks: [], allowedApps: [] },
-    { id: 'thu_shimi', dayOfWeek: 'thursday', subject: 'شیمی', title: 'شیمی', durationMinutes: 90, startTime: '18:00', tasks: [], allowedApps: [] },
-    { id: 'thu_fizik', dayOfWeek: 'thursday', subject: 'فیزیک', title: 'فیزیک', durationMinutes: 90, startTime: '20:00', tasks: [], allowedApps: [] },
-    { id: 'thu_jobrani', dayOfWeek: 'thursday', subject: 'جبرانی', title: 'جبرانی', durationMinutes: 90, startTime: '22:00', tasks: [], allowedApps: [] },
-    { id: 'thu_routine', dayOfWeek: 'thursday', subject: 'روتین', title: 'روتین آخر شب', durationMinutes: 60, startTime: '23:30', tasks: [], allowedApps: [] },
-
-    // Friday
-    { id: 'fri_azmoon_1', dayOfWeek: 'friday', subject: 'آزمون', title: 'آزمون (نوبت اول)', durationMinutes: 90, startTime: '08:00', tasks: [], allowedApps: [] },
-    { id: 'fri_azmoon_2', dayOfWeek: 'friday', subject: 'آزمون', title: 'آزمون (نوبت دوم)', durationMinutes: 90, startTime: '10:00', tasks: [], allowedApps: [] },
-    { id: 'fri_tahlil_1', dayOfWeek: 'friday', subject: 'تحلیل', title: 'تحلیل آزمون (نوبت اول)', durationMinutes: 90, startTime: '12:00', tasks: [], allowedApps: [] },
-    { id: 'fri_tahlil_2', dayOfWeek: 'friday', subject: 'تحلیل', title: 'تحلیل آزمون (نوبت دوم)', durationMinutes: 90, startTime: '16:00', tasks: [], allowedApps: [] },
-    { id: 'fri_hendeseh', dayOfWeek: 'friday', subject: 'هندسه', title: 'هندسه', durationMinutes: 90, startTime: '18:00', tasks: [], allowedApps: [] },
-    { id: 'fri_jobrani_1', dayOfWeek: 'friday', subject: 'جبرانی', title: 'جبرانی (نوبت اول)', durationMinutes: 90, startTime: '20:00', tasks: [], allowedApps: [] },
-    { id: 'fri_jobrani_2', dayOfWeek: 'friday', subject: 'جبرانی', title: 'جبرانی (نوبت دوم)', durationMinutes: 90, startTime: '22:00', tasks: [], allowedApps: [] },
-    { id: 'fri_routine', dayOfWeek: 'friday', subject: 'روتین', title: 'روتین آخر شب', durationMinutes: 60, startTime: '23:30', tasks: [], allowedApps: [] },
+    {
+      id: 'starter_study_1',
+      dayOfWeek: 'saturday',
+      subject: 'Deep Study',
+      title: 'Core Study Session',
+      durationMinutes: 60,
+      startTime: '09:00',
+      tasks: [
+        { id: 'starter_task_1', text: 'Review key concepts and notes', completed: false },
+        { id: 'starter_task_2', text: 'Solve practice problems', completed: false },
+      ],
+      allowedApps: [],
+    },
+    {
+      id: 'starter_study_2',
+      dayOfWeek: 'sunday',
+      subject: 'Programming',
+      title: 'Project & Practice',
+      durationMinutes: 60,
+      startTime: '10:00',
+      tasks: [],
+      allowedApps: ['Code.exe'],
+    },
   ],
   sessions: [],
   categories: [
@@ -149,10 +113,8 @@ const DEFAULT_DATA: StorageData = {
     { id: 'rule_anki', pattern_type: 'executable', pattern_value: 'anki.exe', category_id: 'cat_productive', priority: 90 },
     { id: 'rule_discord', pattern_type: 'executable', pattern_value: 'Discord.exe', category_id: 'cat_distracting', priority: 100 },
     { id: 'rule_steam', pattern_type: 'executable', pattern_value: 'steam.exe', category_id: 'cat_distracting', priority: 100 },
-    { id: 'rule_youtube', pattern_type: 'domain', pattern_value: 'youtube.com', category_id: 'cat_distracting', priority: 80 },
     { id: 'rule_reddit', pattern_type: 'domain', pattern_value: 'reddit.com', category_id: 'cat_distracting', priority: 80 },
     { id: 'rule_twitter', pattern_type: 'domain', pattern_value: 'x.com', category_id: 'cat_distracting', priority: 80 },
-    { id: 'rule_aparat', pattern_type: 'domain', pattern_value: 'aparat.com', category_id: 'cat_distracting', priority: 80 },
     { id: 'rule_github', pattern_type: 'domain', pattern_value: 'github.com', category_id: 'cat_productive', priority: 80 },
     { id: 'rule_stackoverflow', pattern_type: 'domain', pattern_value: 'stackoverflow.com', category_id: 'cat_productive', priority: 80 },
     { id: 'rule_chatgpt', pattern_type: 'domain', pattern_value: 'chatgpt.com', category_id: 'cat_productive', priority: 80 },
@@ -387,7 +349,7 @@ class JSONStore {
     return {
       baseUrl: normalizeAIBaseUrl(ai?.baseUrl),
       apiKey: this.readSecureAIKey() || ai?.apiKey || '',
-      model: ai?.model || 'gemma-4-31b-it',
+      model: ai?.model || 'gemini-3.5-flash-lite',
       searchEnabled: ai?.searchEnabled ?? false,
     };
   }

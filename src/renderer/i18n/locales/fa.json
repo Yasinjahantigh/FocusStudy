@@ -52,7 +52,7 @@
     "apiKeyLabel": "کلید API Key",
     "apiKeyPlaceholder": "sk-...",
     "modelLabel": "نام مدل (Model)",
-    "modelPlaceholder": "gemma-4-31b-it / مدل Gemini / مدل شخصی",
+    "modelPlaceholder": "gemini-3.5-flash-lite / مدل شخصی",
     "savedSuccess": "تنظیمات هوش مصنوعی با موفقیت ذخیره شد!",
     "testConnection": "تست اتصال",
     "testing": "در حال تست...",

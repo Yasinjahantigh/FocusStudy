@@ -267,6 +267,56 @@ export class InterventionController {
       );
       if (this.reviewPendingKey !== fingerprint) return;
       const result = item?.[0];
+      if (result && (result.verdict === 'productive' || result.verdict === 'neutral')) {
+        this.reviewPendingKey = null;
+        trackerDebug.record({
+          ts: Date.now(),
+          appName: info.appName,
+          title: (info.title || '').slice(0, 300),
+          domain: info.domain,
+          category: result.verdict,
+          confidence: result.confidence ?? 0.8,
+          source: result.source || 'ai',
+          needsReview: false,
+          isChange: true,
+          event: 'review-cleared',
+        });
+        return;
+      }
+
+      if (result && result.verdict === 'distracting') {
+        this.reviewPendingKey = null;
+        const grace = this.lastDismiss.get(this.dismissKey(info));
+        if (grace && Date.now() - grace < DISMISS_GRACE_MS) return;
+        trackerDebug.record({
+          ts: Date.now(),
+          appName: info.appName,
+          title: (info.title || '').slice(0, 300),
+          domain: info.domain,
+          category: 'distracting',
+          confidence: result.confidence ?? 0.8,
+          source: result.source || 'ai',
+          needsReview: false,
+          isChange: true,
+          event: 'lock-shown',
+        });
+        this.show({
+          kind: 'lock',
+          appName: info.appName,
+          title: info.title,
+          domain: info.domain,
+          fingerprint,
+          subject,
+          blockTitle: this.activeBlockTitle(),
+          reason: result.reason,
+          confidence: result.confidence,
+          source: result.source,
+          sources: result.sources,
+          version: 1,
+        });
+        return;
+      }
+
       this.show({
         kind: 'review',
         appName: info.appName,
@@ -368,6 +418,7 @@ export class InterventionController {
       {
         appName: active.appName,
         title: active.title,
+        domain: active.domain,
         subject: active.subject,
         blockTitle: active.blockTitle,
         reason: String(reason || ''),

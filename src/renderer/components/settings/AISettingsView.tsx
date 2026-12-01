@@ -7,7 +7,7 @@ export const AISettingsView: React.FC = () => {
   const { t } = useTranslation();
   const [baseUrl, setBaseUrl] = useState('https://generativelanguage.googleapis.com/v1beta');
   const [apiKey, setApiKey] = useState('');
-  const [model, setModel] = useState('gemma-4-31b-it');
+  const [model, setModel] = useState('gemini-3.5-flash-lite');
   const [searchEnabled, setSearchEnabled] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
@@ -40,7 +40,7 @@ export const AISettingsView: React.FC = () => {
         if (settings) {
           setBaseUrl(settings.baseUrl || 'https://generativelanguage.googleapis.com/v1beta');
           setApiKey(settings.apiKey || '');
-          setModel(settings.model || 'gemma-4-31b-it');
+          setModel(settings.model || 'gemini-3.5-flash-lite');
           setSearchEnabled(!!settings.searchEnabled);
         }
       });
@@ -54,7 +54,7 @@ export const AISettingsView: React.FC = () => {
       const settings: AISettings = {
         baseUrl: baseUrl.trim(),
         apiKey: apiKey.trim(),
-        model: model.trim() || 'gemma-4-31b-it',
+        model: model.trim() || 'gemini-3.5-flash-lite',
         searchEnabled,
       };
       await window.focusStudyAPI.setAISettings(settings);
@@ -66,7 +66,7 @@ export const AISettingsView: React.FC = () => {
   const currentFormSettings = (): AISettings => ({
     baseUrl: baseUrl.trim(),
     apiKey: apiKey.trim(),
-    model: model.trim() || 'gemma-4-31b-it',
+    model: model.trim() || 'gemini-3.5-flash-lite',
     searchEnabled,
   });
 

@@ -112,6 +112,11 @@ const InterventionPage: React.FC = () => {
                 {t('lockOverlay.description', { subject: payload.subject || payload.blockTitle || '-', app: payload.appName })}
               </p>
               {payload.title ? <p className="text-[11px] text-slate-500 truncate">{payload.title}</p> : null}
+              {payload.reason ? (
+                <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2 mt-2">
+                  {payload.reason}
+                </p>
+              ) : null}
             </div>
 
             {justifyResult ? (

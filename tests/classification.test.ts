@@ -227,3 +227,18 @@ test('domain matching rejects substring collisions but allows labels and subdoma
   assert.equal(domainMatches('m.youtube.com', 'youtube'), true);
   assert.equal(domainMatches('myyoutube.com', 'youtube.com'), false);
 });
+
+test('known productive study domains are recognized locally without review', () => {
+  for (const domain of ['github.com', 'stackoverflow.com', 'khanacademy.org', 'faradars.org']) {
+    const assessment = assessApp(categories, [], raw({ appName: 'chrome.exe', domain, title: 'Study page' }));
+    assert.equal(assessment.known, true);
+    assert.equal(assessment.category.id, 'cat_productive');
+  }
+});
+
+test('video platforms route to AI review in assessApp when no user rule exists', () => {
+  const yt = assessApp(categories, [], raw({ appName: 'chrome.exe', domain: 'youtube.com', title: '3Blue1Brown - Calculus' }));
+  assert.equal(yt.known, false);
+  const aparat = assessApp(categories, [], raw({ appName: 'chrome.exe', domain: 'aparat.com', title: 'آموزش فیزیک' }));
+  assert.equal(aparat.known, false);
+});

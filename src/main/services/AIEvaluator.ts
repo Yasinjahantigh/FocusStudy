@@ -1,8 +1,9 @@
 import { AIJustificationRequest, AIJustificationResult, EnvironmentAuditItem, AISettings, AppVerdict, AppCategory, CategorizationRule, EvidenceSource, DecisionSource } from '../../shared/types';
-import { assessApp, appFingerprint, domainMatches, normalizeExecutableName, isAIAssistant } from '../../shared/classification';
+import { assessApp, appFingerprint, domainMatches, normalizeExecutableName, isAIAssistant, isVideoReviewDomain, DISTRACTING_DOMAINS, DISTRACTING_EXECUTABLES } from '../../shared/classification';
 import { searchWeb } from './webSearch';
 import { GoogleGenAI, type Part as GooglePart } from '@google/genai';
 
+export const DEFAULT_AI_MODEL = 'gemini-3.5-flash-lite';
 const LLM_TIMEOUT_MS = 20_000;
 const TEST_TIMEOUT_MS = 10_000;
 const MAX_TOOL_ROUNDS = 2;
@@ -141,10 +142,11 @@ async function chatCompletionGoogle(
     };
     if (systemInstruction) config.systemInstruction = systemInstruction;
     if (includeTools && searchEnabled) {
-      // Gemma on the Gemini API supports the native Google Search grounding
-      // tool. Do not combine it with an OpenAI-style function declaration: the
-      // API rejects that mixed tool configuration for Gemma models.
+      // Google Gen AI API does not allow combining responseMimeType: 'application/json'
+      // with the native googleSearch tool on some models.
       config.tools = [{ googleSearch: {} }];
+    } else {
+      config.responseMimeType = 'application/json';
     }
     return ai.models.generateContent({ model, contents, config } as never);
   };
@@ -414,37 +416,64 @@ async function chatCompletion(
   return null;
 }
 
+function extractBalancedJson(text: string, openChar: '[' | '{', closeChar: ']' | '}'): unknown | null {
+  let start = text.indexOf(openChar);
+  while (start !== -1) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < text.length; i++) {
+      const ch = text[i];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === '\\') {
+          escaped = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === openChar) {
+        depth++;
+      } else if (ch === closeChar) {
+        depth--;
+        if (depth === 0) {
+          try {
+            return JSON.parse(text.slice(start, i + 1));
+          } catch {
+            break;
+          }
+        }
+      }
+    }
+    start = text.indexOf(openChar, start + 1);
+  }
+  return null;
+}
+
 /**
- * Parses JSON from LLM output tolerantly: strict parse first, then extract
- * the first JSON array or object via regex and try again.
+ * Parses JSON from LLM output tolerantly: strips markdown code fences, tries
+ * strict parse, then extracts the first balanced JSON array or object.
  */
 export function parseLenientJson(text: string): unknown | null {
-  const trimmed = text.trim();
+  const stripped = text
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
   try {
-    return JSON.parse(trimmed);
+    return JSON.parse(stripped);
   } catch {
-    // fall through to extraction
+    // fall through to balanced extraction
   }
 
-  const arrayMatch = trimmed.match(/\[[\s\S]*\]/);
-  if (arrayMatch) {
-    try {
-      return JSON.parse(arrayMatch[0]);
-    } catch {
-      // fall through
-    }
-  }
-
-  const objectMatch = trimmed.match(/\{[\s\S]*\}/);
-  if (objectMatch) {
-    try {
-      return JSON.parse(objectMatch[0]);
-    } catch {
-      // fall through
-    }
-  }
-
-  return null;
+  return (
+    extractBalancedJson(stripped, '[', ']') ??
+    extractBalancedJson(stripped, '{', '}')
+  );
 }
 
 /**
@@ -457,7 +486,7 @@ export async function testConnection(aiSettings?: AISettings): Promise<{ ok: boo
   }
 
   const baseUrl = normalizeBaseUrl(aiSettings.baseUrl);
-  const model = aiSettings.model || 'gemma-4-31b-it';
+  const model = aiSettings.model || DEFAULT_AI_MODEL;
   let requestError = '';
 
   try {
@@ -511,7 +540,7 @@ export async function testAISearch(aiSettings?: AISettings): Promise<{
   }
 
   const baseUrl = normalizeBaseUrl(aiSettings.baseUrl);
-  const model = aiSettings.model || 'gemma-4-31b-it';
+  const model = aiSettings.model || DEFAULT_AI_MODEL;
   const mode = isGoogleSdkUrl(baseUrl) ? 'google-sdk' : 'openai';
   let searched = false;
   let requestError = '';
@@ -597,8 +626,15 @@ export class AIEvaluator {
       .filter(({ app, index }) => !!app?.appName && !local[index].known && !allowedMatch(app))
       .slice(0, 6);
     const llm = new Map<number, { verdict: AppVerdict; reason: string; confidence: number; source: DecisionSource; sources: EvidenceSource[] }>();
+    const subjectKey = (subject || '').trim().toLowerCase();
+    const cacheKeyFor = (app: typeof apps[number]) => {
+      const base = `${appFingerprint({ execPath: app.execPath || '', appName: app.appName, domain: app.domain })}|${subjectKey}`;
+      return isVideoReviewDomain(app.domain)
+        ? `${base}|${(app.title || '').trim().toLowerCase().slice(0, 120)}`
+        : base;
+    };
     const uncached = unknown.filter(({ app, index }) => {
-      const key = appFingerprint({ execPath: app.execPath || '', appName: app.appName, domain: app.domain });
+      const key = cacheKeyFor(app);
       const cached = reviewCache.get(key);
       if (!cached) return true;
       if (cached.expiresAt <= Date.now()) { reviewCache.delete(key); return true; }
@@ -610,8 +646,11 @@ export class AIEvaluator {
     const searchParts: string[] = [];
 
     // Independent free search is deliberately performed before the model call.
-    // It remains useful when Google grounding is unavailable for the account.
+    // Skip searching well-known video platforms (the video title itself is what matters).
     const searched = await Promise.all(uncached.map(async ({ app, index }) => {
+      if (isVideoReviewDomain(app.domain)) {
+        return { app, index, query: '', hits: [] as Awaited<ReturnType<typeof searchWeb>> };
+      }
       const query = app.domain ? `what is ${app.domain} website` : `what is ${app.appName} app software`;
       const hits = await searchWeb(query, 3).catch(() => []);
       return { app, index, query, hits };
@@ -626,15 +665,38 @@ export class AIEvaluator {
 
     if (uncached.length && aiSettings?.apiKey?.trim()) {
       const baseUrl = normalizeBaseUrl(aiSettings.baseUrl);
-      const model = aiSettings.model || 'gemma-4-31b-it';
-      const list = unknown.map(({ app, index }) => `[${index}] app=${app.appName}; title=${app.title}; hostname=${app.domain || 'unknown'}`).join('\n');
+      const model = aiSettings.model || DEFAULT_AI_MODEL;
+      const subjectLabel = subject.trim() || (lang === 'fa' ? 'مطالعه و کار متمرکز عمومی' : 'General focused study');
+      const list = uncached.map(({ app, index }) => `[${index}] app=${app.appName}; title=${app.title}; hostname=${app.domain || 'unknown'}`).join('\n');
       const prompt = lang === 'fa'
-        ? `ناظر تمرکز مطالعه برای درس «${subject}» هستی. فقط موارد ناشناخته زیر را بررسی کن:\n${list}\n${searchContext ? `نتایج جست‌وجوی مستقل:\n${searchContext}` : 'نتیجه جست‌وجو موجود نیست.'}\nاگر شواهد کافی یا هماهنگ نیست، needs_review بده و حدس نزن. فقط JSON خام بده: [{"index":0,"verdict":"productive|neutral|distracting|needs_review","confidence":0.0,"reason":"توضیح کوتاه فارسی","sources":[{"title":"...","url":"https://..."}]}]`
-        : `You are a study-focus supervisor for "${subject}". Evaluate only these unknown items:\n${list}\n${searchContext ? `Independent search results:\n${searchContext}` : 'No search result.'}\nIf evidence is missing or contradictory, return needs_review; never guess. Return ONLY JSON: [{"index":0,"verdict":"productive|neutral|distracting|needs_review","confidence":0.0,"reason":"short explanation","sources":[{"title":"...","url":"https://..."}]}]`;
+        ? `تو ناظر هوشمند تمرکز برای درس «${subjectLabel}» هستی. موارد زیر را بر اساس نام برنامه، عنوان پنجره (title)، دامنه (hostname) و نتایج جست‌وجو بررسی کن:
+${list}
+${searchContext ? `نتایج جست‌وجو:\n${searchContext}` : 'نتیجه جست‌وجوی وب موجود نیست (از دانش خودت و عنوان پنجره استفاده کن).'}
+
+معیار قضاوت:
+- "productive": ابزار یا سایت مرتبط با درس، مطالعه، کدنویسی، جست‌وجوی علمی، PDF/جزوه، ویدئو یا مقاله آموزشی مرتبط با «${subjectLabel}»، یا دستیار هوش مصنوعی.
+- "neutral": ابزارهای بی‌ضرر سیستمی، تنظیمات، فایل‌منیجر، VPN یا تب جدید/خالی مرورگر.
+- "distracting": بازی، شبکه اجتماعی، پیام‌رسان، فیلم/سریال، موزیک/سرگرمی غیرمرتبط با درس، خرید، خبر.
+- "needs_review": فقط وقتی واقعاً از نام برنامه، عنوان پنجره، دامنه و نتایج جست‌وجو نمی‌توان فهمید این برنامه/سایت چیست. برای سایت‌ها و برنامه‌های شناخته‌شده یا وقتی عنوان پنجره واضح است، نظر قطعی بده و needs_review نده.
+
+فقط JSON خام برگردان:
+[{"index":0,"verdict":"productive|neutral|distracting|needs_review","confidence":0.85,"reason":"توضیح کوتاه و دقیق فارسی","sources":[{"title":"...","url":"https://..."}]}]`
+        : `You are a smart study-focus supervisor for "${subjectLabel}". Evaluate these items using app name, window title, hostname, and any search results:
+${list}
+${searchContext ? `Search results:\n${searchContext}` : 'No web search results available (use your own knowledge and the window title).'}
+
+Verdict criteria:
+- "productive": study/work tools, documentation, courses, educational videos/articles relevant to "${subjectLabel}", PDFs/notes, coding tools, or AI study assistants.
+- "neutral": harmless utilities, system settings, file managers, VPNs, or blank/new browser tabs.
+- "distracting": games, social media, messengers, entertainment/movies/music unrelated to study, shopping, news.
+- "needs_review": ONLY when you genuinely cannot tell what the app/site is from its name, title, hostname, or search results. For well-known apps/sites or clear window titles, give a concrete verdict instead of needs_review.
+
+Return ONLY raw JSON:
+[{"index":0,"verdict":"productive|neutral|distracting|needs_review","confidence":0.85,"reason":"short accurate explanation","sources":[{"title":"...","url":"https://..."}]}]`;
       let grounded = false;
       try {
         const parsed = await chatCompletion(baseUrl, model, aiSettings.apiKey, [
-          { role: 'system', content: 'Return strict JSON only. Never invent sources.' },
+          { role: 'system', content: 'Return strict JSON only. Never output markdown or prose. Never invent URLs.' },
           { role: 'user', content: prompt },
         ], LLM_TIMEOUT_MS, 0.15, !!aiSettings.searchEnabled, tool => { if (tool === 'google_search') grounded = true; });
         if (Array.isArray(parsed)) {
@@ -658,7 +720,7 @@ export class AIEvaluator {
             } as { verdict: AppVerdict; reason: string; confidence: number; source: DecisionSource; sources: EvidenceSource[] };
             llm.set(index, result);
             const app = apps[index];
-            if (app) reviewCache.set(appFingerprint({ execPath: app.execPath || '', appName: app.appName, domain: app.domain }), { ...result, expiresAt: Date.now() + REVIEW_CACHE_TTL_MS });
+            if (app) reviewCache.set(cacheKeyFor(app), { ...result, expiresAt: Date.now() + REVIEW_CACHE_TTL_MS });
           }
         }
       } catch (err) {
@@ -699,237 +761,6 @@ export class AIEvaluator {
   }
 
   /**
-   * Analyzes the running environment applications individually using AI or
-   * intelligent rule fallback. Returns a VERDICT for every scanned app
-   * (verdict: 'distracting' | 'neutral' | 'productive' for every app), so the
-   * UI can render a three-state checklist. When web search is enabled the LLM
-   * is instructed to search the web to identify unknown apps before judging.
-   */
-  public static async auditEnvironmentDetailed(
-    apps: { appName: string; title: string; domain?: string }[],
-    subject: string,
-    allowedApps: string[],
-    aiSettings?: AISettings,
-    lang: 'en' | 'fa' = 'fa'
-  ): Promise<EnvironmentAuditItem[]> {
-    // Keep the historical public method as a compatibility alias. All callers
-    // now use the guarded, evidence-aware pipeline above.
-    return this.auditEnvironmentReliable(apps, subject, allowedApps, aiSettings, lang);
-    /* Legacy implementation retained below only as migration reference.
-    const lowerAllowed = (allowedApps || []).map(a => a.toLowerCase());
-
-    // --- Step 1: collect LLM verdicts when an API key exists ---
-    const llmVerdicts = new Map<number, { verdict: AppVerdict; reason: string }>();
-    if (aiSettings && aiSettings.apiKey && aiSettings.apiKey.trim().length > 0) {
-      const baseUrl = normalizeBaseUrl(aiSettings.baseUrl);
-      const model = aiSettings.model || 'gemma-4-31b-it';
-
-      // Decide which apps are "unknown" and must be web-searched before judging.
-      // Known (productive/distracting/allowed/AI-assistant) apps are NOT searched.
-      const isKnownApp = (app: { appName: string; title: string; domain?: string }): boolean => {
-        const lowerApp = (app.appName || '').toLowerCase();
-        const lowerTitle = (app.title || '').toLowerCase();
-        const lowerDomain = (app.domain || '').toLowerCase();
-        if (lowerApp.includes('electron') || lowerApp.includes('focusstudy')) return true;
-        if (lowerAllowed.some(a => lowerApp.includes(a) || lowerTitle.includes(a) || lowerDomain.includes(a))) return true;
-        if (isAIAssistant(app.appName, app.title, app.domain)) return true;
-        if (PRODUCTIVE_EXECUTABLES.includes(lowerApp)) return true;
-        if (DISTRACTING_EXECUTABLES.includes(lowerApp)) return true;
-        if (DISTRACTING_DOMAINS.some(d => lowerDomain === d || lowerDomain.endsWith('.' + d) || lowerTitle.includes(d))) return true;
-        return false;
-      };
-
-      const unknownApps = apps
-        .map((a, i) => ({ app: a, index: i }))
-        .filter(({ app }) => app && app.appName && !isKnownApp(app));
-
-      const SEARCH_BATCH = 3;
-      const MAX_SEARCHES = 8;
-      const toSearch = unknownApps.slice(0, MAX_SEARCHES);
-      const searchContextParts: string[] = [];
-
-      for (let start = 0; start < toSearch.length; start += SEARCH_BATCH) {
-        const batch = toSearch.slice(start, start + SEARCH_BATCH);
-        const results = await Promise.all(batch.map(async ({ app, index }) => {
-          const query = app.domain
-            ? `what is ${app.domain} website`
-            : `what is ${app.appName} app software`;
-          const hits = await searchWeb(query, 3);
-          return { index, app, hits };
-        }));
-        for (const r of results) {
-          if (r.hits.length === 0) continue;
-          searchContextParts.push(
-            `[App ${r.index}: "${r.app.appName}" Title: "${r.app.title}"]\n${formatSearchResults(`what is ${r.app.domain || r.app.appName}`, r.hits)}`
-          );
-        }
-      }
-      const searchContext = searchContextParts.join('\n\n');
-
-      const windowListStr = apps.map((a, i) => `[${i}] App: ${a.appName}, Title: "${a.title}", Domain: "${a.domain || ''}"`).join('\n');
-      const allowedStr = (allowedApps || []).join(', ');
-
-      const searchContextSectionFa = searchContext
-        ? `\nاطلاعات مربوط به برنامه‌های ناشناخته که از جستجوی وب به‌دست آمده:\n${searchContext}\n`
-        : '';
-      const searchContextSectionEn = searchContext
-        ? `\nWeb search information for unknown apps:\n${searchContext}\n`
-        : '';
-
-      const prompt = lang === 'fa'
-        ? `شما یک ناظر حفظ تمرکز مطالعاتی هستید. دانش‌آموز می‌خواهد پارت درس "${subject}" را شروع کند. لیست پنجره‌های باز ویندوز او:
-${windowListStr}
-${searchContextSectionFa}
-برای هر برنامه یکی از سه حالت زیر را تعیین کن:
-- "productive": برنامه‌ای که برای درس "${subject}" مستقیم لازم است یا کاملاً بی‌خطر و مفید است (مثل ویرایشگر کد، PDF، دستیار هوش مصنوعی درسی).
-- "neutral": برنامه‌ای که نه برای درس لازم است و نه واقعاً مزاحم؛ مثل VPN، ابزارهای سیستمی بی‌ضرر.
-- "distracting": برنامه‌ای که حواس‌پرت‌کننده است (بازی، شبکه اجتماعی، پیام‌رسان، موزیک/فیلم، فروشگاه آنلاین، خبر، سرگرمی، یا برنامه ناشناخته‌ای که ماهیتش مشخص نیست).
-
-قوانین سخت‌گیرانه:
-1) بازی‌ها، شبکه‌های اجتماعی، پیام‌رسان‌ها، پخش‌کننده‌های موسیقی/فیلم، فروشگاه‌های آنلاین، سایت‌های خبری و سرگرمی را قطعاً distracting کن.
-2) اگر بین دو حالت مردد بودی یا ماهیت برنامه‌ای مشخص نبود، حالت سخت‌گیرانه‌تر را بگیر (distracting نیاز به بررسی).
-3) برنامه‌های مجاز این پارت (که کاربر خودش اضافه کرده): ${allowedStr || 'هیچ‌کدام'}. این‌ها حتماً productive هستند و نباید گزارش شوند.
-4) دستیاران هوش مصنوعی (ChatGPT، Gemini، Claude و…) ابزار مطالعه‌اند؛ productive.
-5) هیچ پنجره‌ای را رها نکن؛ برای هر برنامه دقیقاً یک مورد در آرایه برگردان.
-6) از اطلاعات جستجوی وب بالا برای ارزیابی برنامه‌های ناشناخته استفاده کن.
-
-فقط و فقط JSON خام برگردان (بدون هیچ متن اضافه):
-[{"index": number, "verdict": "productive"|"neutral"|"distracting", "reason": "توضیح کوتاه فارسی"}]
-`
-        : `You are a study-focus supervisor. The student wants to start a "${subject}" study block. Here are their currently open windows:
-${windowListStr}
-${searchContextSectionEn}
-Assign ONE of three verdicts to every app:
-- "productive": directly needed for studying "${subject}" or completely harmless/useful (e.g. code editor, PDF viewer, study AI assistant).
-- "neutral": neither needed for the lesson nor actually harmful — e.g. a VPN, harmless system tools.
-- "distracting": attention-stealers (games, social media, messengers, music/video, online shops, news, entertainment, or unknown apps of unclear nature).
-
-Strict rules:
-1) Always mark games, social media, messengers, music/video players, online shops, and entertainment/news sites as distracting.
-2) When in doubt or if an app's nature remains unclear, pick the stricter verdict (distracting / needs review).
-3) Allowed apps for this block (added by the user): ${allowedStr || 'none'}. They are always productive and must NOT be reported.
-4) AI assistants (ChatGPT, Gemini, Claude, ...) are study tools — productive.
-5) Do not skip any window; return exactly one item per app.
-6) Use the web search information above to evaluate unknown apps.
-
-Return ONLY raw JSON, no other text:
-[{"index": number, "verdict": "productive"|"neutral"|"distracting", "reason": "short explanation"}]`;
-
-      const parsedArray = await chatCompletion(baseUrl, model, aiSettings.apiKey, [
-        { role: 'system', content: 'You are a strict JSON-only assistant. Never output markdown or prose.' },
-        { role: 'user', content: prompt },
-      ], LLM_TIMEOUT_MS, 0.2, false);
-
-      if (Array.isArray(parsedArray)) {
-        for (const item of parsedArray) {
-          const idx = Number(item?.index);
-          if (!apps[idx] || !item) continue;
-
-          // Accept both the new "verdict" field and legacy isDistracting.
-          let verdict: AppVerdict = 'neutral';
-          if (item.verdict === 'productive' || item.verdict === 'distracting') {
-            verdict = item.verdict;
-          } else if (item.isDistracting === true) {
-            verdict = 'distracting';
-          }
-
-          // Safety net: never flag an explicitly allowed app, even if the LLM slips.
-          const app = apps[idx];
-          const lowerApp = app.appName.toLowerCase();
-          const lowerTitle = app.title.toLowerCase();
-          const lowerDomain = (app.domain || '').toLowerCase();
-          const isExplicitlyAllowed = lowerAllowed.some(allowed =>
-            lowerApp.includes(allowed) || lowerTitle.includes(allowed) || lowerDomain.includes(allowed)
-          );
-          if (isExplicitlyAllowed) verdict = 'productive';
-
-          llmVerdicts.set(idx, { verdict, reason: String(item.reason || '') });
-        }
-      } else {
-        console.warn('[AIEvaluator] LLM audit response was not a valid array; falling back to heuristics.');
-      }
-    }
-
-    // --- Step 2: build the per-app three-state checklist ---
-    const auditItems: EnvironmentAuditItem[] = [];
-
-    for (let i = 0; i < apps.length; i++) {
-      const app = apps[i];
-      if (!app || !app.appName) continue;
-
-      const lowerApp = (app.appName || '').toLowerCase();
-      const lowerTitle = (app.title || '').toLowerCase();
-      const lowerDomain = (app.domain || '').toLowerCase();
-
-      // Never flag the app itself.
-      if (lowerApp.includes('electron') || lowerApp.includes('focusstudy')) continue;
-
-      const isExplicitlyAllowed = lowerAllowed.some(allowed =>
-        lowerApp.includes(allowed) || lowerTitle.includes(allowed) || lowerDomain.includes(allowed)
-      );
-
-      // LLM verdict (with search-based identification) is authoritative.
-      const llm = llmVerdicts.get(i);
-      if (llm) {
-        auditItems.push({
-          appName: app.appName,
-          title: app.title || app.appName,
-          domain: app.domain,
-          verdict: llm.verdict,
-          reason: llm.reason,
-        });
-        continue;
-      }
-
-      // Otherwise fall back to the strict local heuristic (also used when no
-      // API key is configured). Allowed apps and study tools are productive.
-      let verdict: AppVerdict = 'productive';
-      let reason = '';
-
-      if (isExplicitlyAllowed || isAIAssistant(app.appName, app.title, app.domain)) {
-        verdict = 'productive';
-      } else if (DISTRACTING_DOMAINS.some(d => lowerDomain.includes(d) || lowerTitle.includes(d))) {
-        verdict = 'distracting';
-        reason = lang === 'fa'
-          ? `پنجره/تب "${app.title}" محتوای غیرمرتبط یا رسانه‌ای دارد.`
-          : `Window/tab "${app.title}" contains distracting media content.`;
-      } else if (DISTRACTING_EXECUTABLES.some(exe => lowerApp.includes(exe))) {
-        verdict = 'distracting';
-        reason = lang === 'fa'
-          ? `برنامه ${app.appName} در دسته بازی/پیام‌رسان/رسانه قرار دارد.`
-          : `Application ${app.appName} is a game/chat/media app.`;
-      } else if (DISTRACTING_KEYWORDS.some(kw => lowerTitle.includes(kw) || lowerDomain.includes(kw))) {
-        verdict = 'distracting';
-        reason = lang === 'fa'
-          ? `عنوان پنجره "${app.title}" نشانی از محتوای سرگرمی/حواس‌پرت‌کننده دارد.`
-          : `Window title "${app.title}" indicates distracting/entertainment content.`;
-      } else if (PRODUCTIVE_EXECUTABLES.some(exe => lowerApp.includes(exe))) {
-        verdict = 'productive';
-      } else {
-        // Unknown app — conservative: flag for review rather than silently clearing it.
-        verdict = 'distracting';
-        reason = lang === 'fa'
-          ? `این برنامه برای سیستم ناشناخته است و ماهیتش مشخص نیست. برای شروع پارت، آن را ببندید یا با AI توجیه کنید.`
-          : `This app is unknown to the local system. Close it or justify with AI before starting.`;
-      }
-
-      auditItems.push({
-        appName: app.appName,
-        title: app.title || app.appName,
-        domain: app.domain,
-        verdict,
-        reason,
-      });
-    }
-
-    // Distracting first (must resolve), then neutral (optional), then approved.
-    const order: Record<AppVerdict, number> = { needs_review: 0, distracting: 1, neutral: 2, productive: 3 };
-    return auditItems.sort((a, b) => order[a.verdict] - order[b.verdict]);
-  }
-    */
-  }
-
-  /**
    * Evaluates a user justification for accessing an unallowed application using
    * the LLM API or the smart fallback engine.
    */
@@ -940,32 +771,37 @@ Return ONLY raw JSON, no other text:
   ): Promise<AIJustificationResult> {
     if (aiSettings && aiSettings.apiKey && aiSettings.apiKey.trim().length > 0) {
       const baseUrl = normalizeBaseUrl(aiSettings.baseUrl);
-      const model = aiSettings.model || 'gemma-4-31b-it';
+      const model = aiSettings.model || DEFAULT_AI_MODEL;
+      const subjectLabel = (request.subject || request.blockTitle || '').trim() || (lang === 'fa' ? 'مطالعه عمومی' : 'General study');
+      const targetDetails = [
+        `app=${request.appName}`,
+        request.domain ? `domain=${request.domain}` : '',
+        request.title ? `title="${request.title}"` : '',
+      ].filter(Boolean).join(', ');
 
       const prompt = lang === 'fa'
-        ? `شما یک دستیار هوشمند و دلسوز هوش مصنوعی برای حفظ تمرکز در مطالعه هستید. دانش‌آموز در حال مطالعه درس "${request.subject}" برای پارت "${request.blockTitle}" است و درخواست دسترسی اضطراری به برنامه "${request.appName}" را دارد. دلیل ارائه شده: "${request.reason}".
-آیا این دلیل منطقی، صادقانه و مرتبط با فرایند مطالعه است؟
+        ? `تو یک ناظر هوشمند و منصف برای تمرکز مطالعه هستی. دانش‌آموز در حال مطالعه «${subjectLabel}» است و برای دسترسی موقت به (${targetDetails}) درخواست داده است.
+دلیل دانش‌آموز: «${request.reason}»
 
-راهنمایی:
-- استفاده از دستیاران هوش مصنوعی (ChatGPT، Gemini، Claude و…) برای پرسیدن سوال درسی، حل تمرین یا جستجوی موضوع مرتبط با درس کاملاً منطقی و مجاز است.
-- دلایلی مثل «سوال دارم»، «این مبحث را نمی‌فهمم»، «باید سرچ کنم / چیزی را پیدا کنم» معتبر هستند.
-- فقط دلایل غیرصادقانه یا سرگرمی/تفریحی که به درس ربطی ندارند را رد کن.
-پاسخ خود را فقط و فقط به صورت JSON خام برگردانید:
-{"approved": boolean, "aiResponse": "توضیح کوتاه و صمیمی به زبان فارسی"}`
-        : `You are a AI study focus assistant. A student studying "${request.subject}" (${request.blockTitle}) wants temporary emergency access to "${request.appName}" with reason: "${request.reason}".
-Is this reason legitimate and relevant for studying?
+بررسی کن آیا هم خود برنامه/سایت و هم دلیل ارائه‌شده واقعاً با هدف مطالعه سازگارند یا نه:
+- اگر برنامه/سایت برای رفع اشکال درسی، ترجمه، تحقیق، دیدن ویدیوی آموزشی مرتبط با «${subjectLabel}»، استفاده از ماشین‌حساب، جزوه یا هوش مصنوعی درسی است و دلیل منطقی است -> تایید کن (approved: true).
+- اگر برنامه بازی، شبکه اجتماعی/سرگرمی است یا دلیل مبهم/بهانه‌تراشی است (مثلاً «سوال دارم» روی بازی یا اینستاگرام) -> رد کن (approved: false).
 
-Guidelines:
-- Using AI assistants (ChatGPT, Gemini, Claude, ...) to ask study questions, solve exercises, or search for a topic related to the subject IS legitimate.
-- Reasons like "I have a question", "I don't understand this topic", "I need to look something up / search for it" are valid.
-- Only deny clearly dishonest or fun/entertainment reasons unrelated to studying.
+فقط JSON خام برگردان:
+{"approved": boolean, "aiResponse": "توضیح کوتاه، محترمانه و دقیق به فارسی"}`
+        : `You are a fair, smart study-focus supervisor. A student studying "${subjectLabel}" requests temporary access to (${targetDetails}).
+Student's reason: "${request.reason}"
 
-Return ONLY raw JSON: {"approved": boolean, "aiResponse": "short response in English"}`;
+Evaluate whether BOTH the app/site AND the reason genuinely fit studying "${subjectLabel}":
+- Approve (approved: true) if it is a legitimate study need (solving a problem, translation, research, an educational video/doc for "${subjectLabel}", calculator, notes, or study AI) and the app/site fits that purpose.
+- Deny (approved: false) if it is a game, social/entertainment app, or a vague/dishonest excuse (e.g., claiming "I have a question" for a game or Instagram).
+
+Return ONLY raw JSON: {"approved": boolean, "aiResponse": "short, clear response in English"}`;
 
       const parsed = await chatCompletion(baseUrl, model, aiSettings.apiKey, [
         { role: 'system', content: 'You are a strict JSON-only assistant. Never output markdown or prose.' },
         { role: 'user', content: prompt },
-      ], LLM_TIMEOUT_MS, 0.3, !!aiSettings.searchEnabled);
+      ], LLM_TIMEOUT_MS, 0.25, !!aiSettings.searchEnabled);
 
       if (parsed && typeof parsed === 'object') {
         const obj = parsed as Record<string, unknown>;
@@ -974,51 +810,59 @@ Return ONLY raw JSON: {"approved": boolean, "aiResponse": "short response in Eng
             approved: obj.approved,
             aiResponse: String(obj.aiResponse || ''),
             grantedDurationMinutes: obj.approved ? 15 : 0,
+            usedAI: true,
           };
         }
       }
       console.warn('[AIEvaluator] LLM justification response invalid; falling back to heuristics.');
     }
 
-    // Heuristic Fallback Engine
+    // Heuristic Fallback Engine (used only when AI key is missing or endpoint fails)
     const reason = (request.reason || '').toLowerCase();
     const appName = (request.appName || '').toLowerCase();
+    const domain = (request.domain || '').toLowerCase();
     const subject = (request.subject || '').toLowerCase();
 
     const studyKeywords = [
       'ریاضی', 'ماشین حساب', 'فرمول', 'تحقیق', 'ترجمه', 'دیکشنری', 'جزوه', 'کد', 'برنامه‌نویسی', 'کتاب', 'تمرین', 'پروژه',
-      'سوال', 'سؤال', 'جواب', 'نفهمیدم', 'اشکال', 'توضیح', 'کمک', 'حل', 'درس', 'سرچ', 'جستجو', 'مطلب',
+      'سوال', 'سؤال', 'جواب', 'نفهمیدم', 'اشکال', 'توضیح', 'کمک', 'حل', 'درس', 'سرچ', 'جستجو', 'مطلب', 'آموزش', 'ویدیو',
       'math', 'calculator', 'formula', 'research', 'translate', 'dictionary', 'code', 'book', 'exercise', 'doc', 'documentation',
-      'ask', 'question', 'help', 'explain', 'solve', 'stuck', 'doubt', 'search', 'topic', 'lookup',
+      'ask', 'question', 'help', 'explain', 'solve', 'stuck', 'doubt', 'search', 'topic', 'lookup', 'tutorial', 'lecture',
     ];
 
     const distractionKeywords = [
-      'چت', 'بازی', 'اینستاگرام', 'یوتیوب', 'کلیپ', 'موزیک ویدیو', 'فیلم', 'توییت',
-      'chat', 'game', 'instagram', 'youtube', 'short', 'reel', 'movie', 'tweet',
+      'چت', 'بازی', 'اینستاگرام', 'کلیپ', 'موزیک', 'فیلم', 'توییت', 'خسته', 'تفریح',
+      'chat', 'game', 'instagram', 'short', 'reel', 'movie', 'tweet', 'bored', 'break',
     ];
 
-    const hasStudyKeyword = studyKeywords.some(k => reason.includes(k) || subject.includes(k));
+    const isKnownDistractingApp = DISTRACTING_EXECUTABLES.includes(normalizeExecutableName(appName))
+      || (domain ? DISTRACTING_DOMAINS.some(d => domainMatches(domain, d)) : false);
+
+    const hasStudyKeyword = studyKeywords.some(k => reason.includes(k));
     const hasDistractionKeyword = distractionKeywords.some(k => reason.includes(k));
-    const isAssistant = isAIAssistant(request.appName, request.title);
+    const isAssistant = isAIAssistant(request.appName, request.title, request.domain);
 
-    const studyNeed = reason.length > 5 && (hasStudyKeyword || appName.includes('calc') || appName.includes('browser'));
-    const assistantStudyUse = isAssistant && reason.length > 5 && (hasStudyKeyword || !hasDistractionKeyword);
+    const studyNeed = reason.trim().length > 5 && hasStudyKeyword && !isKnownDistractingApp;
+    const assistantStudyUse = isAssistant && reason.trim().length > 5 && !hasDistractionKeyword;
+    const subjectMentioned = subject.length > 1 && reason.includes(subject) && !isKnownDistractingApp;
 
-    if ((studyNeed || assistantStudyUse) && !hasDistractionKeyword) {
+    if ((studyNeed || assistantStudyUse || subjectMentioned) && !hasDistractionKeyword) {
       return {
         approved: true,
         aiResponse: lang === 'fa'
-          ? `درخواست شما بررسی شد: استفاده از "${request.appName}" برای پارت مطالعه "${request.subject}" منطقی و تایید شد. دسترسی موقت به مدت ۱۵ دقیقه فعال گردید.`
-          : `Justification approved: Accessing "${request.appName}" for "${request.subject}" is legitimate. Temporary 15-minute pass granted.`,
+          ? `درخواست شما بررسی شد: استفاده از "${request.appName}" برای پارت مطالعه "${request.subject || request.blockTitle}" منطقی و تایید شد. دسترسی موقت به مدت ۱۵ دقیقه فعال گردید.`
+          : `Justification approved: Accessing "${request.appName}" for "${request.subject || request.blockTitle}" is legitimate. Temporary 15-minute pass granted.`,
         grantedDurationMinutes: 15,
+        usedAI: false,
       };
     }
 
     return {
       approved: false,
       aiResponse: lang === 'fa'
-        ? `هوش مصنوعی درخواست شما را رد کرد: دلیل ارائه شده ("${request.reason}") برای پارت مطالعاتی ${request.subject} کافی و مرتبط تشخیص داده نشد. لطفاً روی تمرین خود تمرکز کنید!`
-        : `Justification denied: The reason provided ("${request.reason}") is not sufficiently relevant to ${request.subject}. Stay focused!`,
+        ? `هوش مصنوعی درخواست شما را رد کرد: دلیل ارائه شده ("${request.reason}") برای پارت مطالعاتی ${request.subject || request.blockTitle} کافی و مرتبط تشخیص داده نشد. لطفاً روی تمرین خود تمرکز کنید!`
+        : `Justification denied: The reason provided ("${request.reason}") is not sufficiently relevant to ${request.subject || request.blockTitle}. Stay focused!`,
+      usedAI: false,
     };
   }
 }

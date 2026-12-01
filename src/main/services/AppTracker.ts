@@ -6,7 +6,7 @@ import { ActiveAppInfo, DistractionAlertDTO } from '../../shared/types';
 import { storeSingleton } from '../db/jsonStore';
 import { getBridgeActiveTab } from './nativeHost';
 import { mergeTabInfo } from '../../shared/bridge';
-import { isBrowserExecutable } from '../../shared/classification';
+import { isBrowserExecutable, isVideoReviewDomain } from '../../shared/classification';
 import { trackerDebug } from './TrackerDebug';
 
 interface PendingLog {
@@ -170,7 +170,9 @@ export class AppTracker extends EventEmitter {
         timestamp: now,
         needsReview: !assessment.known,
         reviewFingerprint: !assessment.known
-          ? `${rawInfo.appName.toLowerCase()}|${(domain || rawInfo.execPath || '').toLowerCase()}`
+          ? isVideoReviewDomain(domain)
+            ? `${rawInfo.appName.toLowerCase()}|${domain!.toLowerCase()}|${title.trim().toLowerCase().slice(0, 120)}`
+            : `${rawInfo.appName.toLowerCase()}|${(domain || rawInfo.execPath || '').toLowerCase()}`
           : undefined,
       };
 

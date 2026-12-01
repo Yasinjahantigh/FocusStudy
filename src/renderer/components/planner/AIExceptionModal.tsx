@@ -144,6 +144,11 @@ export const AIExceptionModal: React.FC<AIExceptionModalProps> = ({
               )}
             </div>
             <p className="leading-relaxed opacity-95">{result.aiResponse}</p>
+            {result.usedAI === false && (
+              <p className="text-[10px] text-amber-300/80">
+                {t('aiException.localFallbackHint', 'Evaluated locally (AI key not configured or unreachable).')}
+              </p>
+            )}
             {result.approved && result.grantedDurationMinutes ? (
               <p className="text-[11px] font-semibold opacity-90">
                 {t('aiException.grantedDuration', { minutes: result.grantedDurationMinutes })}

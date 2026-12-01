@@ -1,22 +1,25 @@
 # FocusStudy
 
-A Windows desktop application for focused study sessions, laptop usage monitoring, ambient audio, and productivity tracking.
+A Windows desktop application for focused study sessions, real-time app & browser tracking, AI-assisted distraction detection, ambient audio, and productivity analytics.
 
 > [🇮🇷 مستندات فارسی](#مستندات-فارسی)
 
-## Features
+---
 
-- **Study Timer** — Pomodoro, custom duration, and stopwatch modes with session completion chimes
-- **App Tracker** — Real-time Win32 foreground window detection with intelligent categorization (productive / distracting / neutral / idle)
-- **AI Environment Audit** — Pre-session workspace analysis using dual AI paths (Google GenAI SDK + OpenAI-compatible endpoints) with a 3-verdict system
-- **Focus Lock** — Configurable app blocking during sessions with AI-powered exception requests
-- **Weekly Planner** — Schedule study blocks with subjects, tasks, and allowed tools
-- **Analytics Dashboard** — Daily/weekly/monthly focus scores, streak tracking, app usage breakdown, subject distribution, JSON/CSV export
-- **Ambient Audio** — Procedural brown noise + local music folder player with shuffle/repeat
-- **Scratchpad** — Quick thought capture with tagging (global `Ctrl+Alt+S`)
-- **i18n** — English & Persian (RTL)
-- **Mini Widget** — Always-on-top HUD for quick timer control
-- **Browser Bridge (optional)** — Chrome/Edge extension reports the *real* active tab (title + hostname only) to the tracker
+## Key Features
+
+- **Study Timer** — Pomodoro, custom duration, and stopwatch modes with completion chimes and a floating always-on-top **Mini Widget**.
+- **Real-time App & Tab Tracker** — Native Win32 foreground window detection (via Koffi FFI) with a 4-way classifier (`productive`, `distracting`, `neutral`, `idle`).
+- **Smart AI Environment Audit & Live Review** — Evaluates unknown apps and video platforms (`youtube.com`, `aparat.com`) by **window/video title + study subject** so educational lectures pass while distractions are locked.
+- **Focus Lock & AI Exceptions** — Blocks distracting apps during active sessions and lets you request a temporary AI-reviewed exception with full transparency (`Gemini` vs local fallback).
+- **Weekly Planner** — Organize study blocks with subjects, task checklists, and per-block allowed tools.
+- **Analytics Dashboard** — Daily, weekly, and monthly focus scores, study streaks, app usage breakdown, subject distribution, and JSON/CSV export.
+- **Ambient Audio** — Procedural brown noise + local music folder player with shuffle/repeat.
+- **Scratchpad** — Quick distraction-thought capture with tags via global shortcut (`Ctrl+Alt+S`).
+- **Bilingual UI (i18n)** — Full English and Persian (RTL) support.
+- **Browser Bridge (Optional)** — Chrome/Edge MV3 extension reporting only the active tab's **title and hostname** for accurate tab-level tracking.
+
+---
 
 ## Downloads
 
@@ -24,44 +27,50 @@ Grab the latest installer from the [Releases](../../releases) page:
 
 | Artifact | Description |
 |----------|-------------|
-| `FocusStudy Setup x.y.z.exe` | NSIS installer (x64) |
-| `FocusStudy-BrowserBridge-vx.y.z.zip` | Optional browser extension (load unpacked) |
+| `FocusStudy Setup x.y.z.exe` | Windows NSIS installer (x64) |
+| `FocusStudy-BrowserBridge-vx.y.z.zip` | Optional Chrome/Edge extension (load unpacked) |
 
-> The app is not code-signed yet, so Windows SmartScreen may show an "Unknown publisher" warning.
+> **Note:** The installer is not code-signed yet, so Windows SmartScreen may show an "Unknown publisher" prompt.
+
+---
 
 ## AI Configuration
 
-The AI features (environment audit, focus-lock exceptions, review) are optional and need one API key you provide yourself:
+All AI features (pre-session audit, live video/app review, and lock exceptions) are optional and use your own API key:
 
-1. Get a free API key from **Google AI Studio**: https://aistudio.google.com/apikey
-2. In FocusStudy: **Settings** → paste the key. Defaults work out of the box:
-   - Base URL: `https://generativelanguage.googleapis.com/v1beta`
-   - Model: `gemma-4-31b-it`
-3. Optionally enable **AI Web Search** for up-to-date answers.
+1. Create a free API key in **Google AI Studio**: <https://aistudio.google.com/apikey>
+2. Open **FocusStudy → Settings** and paste your key. Defaults work out of the box:
+   - **Base URL:** `https://generativelanguage.googleapis.com/v1beta`
+   - **Model:** `gemini-3.5-flash-lite`
+3. Optionally enable **AI Web Search** for identifying obscure apps/websites.
 
-Any OpenAI-compatible endpoint works too (LM Studio, Ollama, local Gemma builds…) — just set its Base URL. The key is stored encrypted via the Windows OS keychain when available.
+Any OpenAI-compatible endpoint (Ollama, LM Studio, vLLM, etc.) is also supported — just change the Base URL and model name. Keys are encrypted with the Windows OS keychain (`safeStorage`) when available.
 
-## Browser Bridge (optional)
+---
 
-The bundled Chrome/Edge extension tells FocusStudy the real active browser tab instead of just the window title.
+## Browser Bridge (Optional)
 
-It sends **tab titles + hostnames only** — never full URLs, page content, cookies, or credentials.
+Without the extension, Windows only exposes the browser window title. The Browser Bridge extension sends **only the active tab title and hostname** (never full URLs, page content, cookies, or credentials) to FocusStudy's local native host:
 
-1. Install FocusStudy 1.1.0+ and start it.
-2. Unzip `FocusStudy-BrowserBridge-vx.y.z.zip` and load the folder unpacked in `edge://extensions` or `chrome://extensions` (enable *Developer mode*) → *Load unpacked*.
-3. Click the FocusStudy extension icon → copy the extension ID.
-4. In FocusStudy: **Settings → Browser Bridge** → paste the ID → save.
-5. **Restart the browser**, then press *Test connection* in the extension popup — it should say "connected".
+1. Install and launch FocusStudy.
+2. Unzip `FocusStudy-BrowserBridge-vx.y.z.zip`, open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, and click **Load unpacked**.
+3. Click the FocusStudy extension icon and copy its **Extension ID**.
+4. In FocusStudy: **Settings → Browser Bridge** → paste the ID → **Save**.
+5. **Restart the browser**, then click **Test connection** in the extension popup.
 
-If the test fails, the popup now shows the exact native-host error. See [browser-extension/README.md](browser-extension/README.md) for troubleshooting and manual registration details.
+See [browser-extension/README.md](browser-extension/README.md) for troubleshooting.
+
+---
 
 ## Keyboard Shortcuts
 
 | Shortcut | Action |
 |----------|--------|
-| `Space` | Toggle timer (Timer tab focused) |
+| `Space` | Start / pause timer (when Timer tab is focused) |
 | `R` | Reset timer (with confirmation) |
-| `Ctrl+Alt+S` | Open scratchpad (global) |
+| `Ctrl+Alt+S` | Open Scratchpad (global) |
+
+---
 
 ## Development
 
@@ -72,60 +81,61 @@ npm ci
 # Type-check
 npm run typecheck
 
-# Tests (node:test, no framework needed)
+# Run unit tests (node:test)
 npm test
 
-# Dev server (Electron + Vite HMR)
+# Start dev mode (Electron + Vite HMR)
 npm run dev
+
+# Build and run locally without packaging
+npm run build
+npx electron .
 ```
 
-### Building for release
+### Packaging for Release
 
 ```bash
-# NSIS installer into release/ (no publish)
+# Build NSIS installer into release/
 npm run package
 
-# Zip the browser extension for release
+# Package browser extension zip into release/
 npm run ext:zip
 ```
 
-Release checklist: [RELEASE.md](RELEASE.md). Change history: [CHANGELOG.md](CHANGELOG.md).
+See [RELEASE.md](RELEASE.md) and [CHANGELOG.md](CHANGELOG.md).
+
+---
 
 ## Architecture
 
 ```
 src/
-├── main/           # Electron main process
-│   ├── index.ts    # App entry, bridge mode, local-media protocol
-│   ├── ipc/        # IPC handlers (36+)
-│   ├── services/   # TimerEngine, AppTracker, RulesEngine, AIEvaluator,
-│   │               # InterventionController, nativeHost (browser bridge)
-│   ├── native/     # Win32 FFI via Koffi (GetForegroundWindow, EnumWindows…)
-│   └── db/         # JSON persistence (jsonStore)
-├── renderer/       # React 18 frontend
-│   ├── components/ # Timer, Tracker, Planner, Analytics, Audio, Settings…
-│   ├── i18n/       # EN/FA locales + RTL
-│   └── services/   # SoundEngine
-├── shared/         # Types, classification, scoring, streak, bridge protocol
-└── preload/        # Context bridge (secure IPC, contextIsolation: true)
-browser-extension/  # Chrome/Edge MV3 bridge extension
-build/              # electron-builder hooks, bridge relay, icons
+├── main/               # Electron main process
+│   ├── index.ts        # App entry, native-host bridge mode, local-media:// protocol
+│   ├── ipc/            # Typed IPC handlers
+│   ├── services/       # TimerEngine, AppTracker, RulesEngine, AIEvaluator,
+│   │                   # InterventionController, nativeHost, webSearch
+│   ├── native/         # Win32 FFI bindings via Koffi (GetForegroundWindow, EnumWindows)
+│   └── db/             # JSON persistence + Windows DPAPI/safeStorage key encryption
+├── renderer/           # React 18 + Tailwind CSS frontend
+│   ├── components/     # Timer, Tracker, Planner, Analytics, Audio, Settings, Scratchpad
+│   ├── i18n/           # English & Persian (RTL) locales
+│   └── services/       # SoundEngine (Web Audio brown noise & chimes)
+├── shared/             # Pure domain logic (classification, scoring, streak, aggregation, bridge)
+└── preload/            # Context bridge (contextIsolation: true, nodeIntegration: false)
+browser-extension/      # Chrome/Edge MV3 native-messaging extension
+build/                  # electron-builder hooks, bridge relay, icons
+tests/                  # Unit tests (node:test)
 ```
 
-### Tech Stack
+### Security & Privacy
 
-- **Electron 31** + **React 18** + **TypeScript** + **Vite** (`vite-plugin-electron/simple`)
-- **Koffi** for Win32 FFI (no native compilation)
-- **@google/genai** + fetch-based OpenAI-compatible dual AI paths
-- **Tailwind CSS**, **Recharts**, **zustand**, **i18next**
-- **node:test** for unit tests
+- Renderer processes run with `contextIsolation: true` and `nodeIntegration: false`; all IPC goes through a strict preload allowlist.
+- `local-media://` only streams files inside the user-configured music folder (path traversal blocked) with HTTP Range support.
+- API keys are encrypted via Electron `safeStorage` (Windows DPAPI) when available.
+- Browser Bridge only transmits tab titles and hostnames locally.
 
-### Security & privacy
-
-- Renderer windows run with `contextIsolation: true`, `nodeIntegration: false`; all IPC goes through a whitelisted preload bridge.
-- `local-media://` protocol is restricted to the configured music folder (path traversal blocked) and streams with Range support.
-- The API key is stored encrypted via the Windows OS keychain when available.
-- The Browser Bridge transmits only tab titles and hostnames to the local native host — nothing leaves your machine by itself.
+---
 
 ## License
 
@@ -137,75 +147,62 @@ MIT — see [LICENSE](LICENSE).
 
 ## FocusStudy چیست؟
 
-FocusStudy یک اپلیکیشن دسکتاپ ویندوز برای جلسات مطالعه متمرکز است: تایمر پومودورو، پایش برنامه‌های فعال لپ‌تاپ، قفل تمرکز با بررسی هوش مصنوعی، برنامه‌ریز هفتگی، تحلیل و آمار، صدای پس‌زمینه و رابط کاربری کامل فارسی (راست‌به‌چپ).
+FocusStudy یک اپلیکیشن دسکتاپ ویندوز برای مطالعه متمرکز است: تایمر پومودورو، ردیابی لحظه‌ای برنامه‌ها و تب‌های مرورگر، قفل تمرکز با بررسی هوش مصنوعی، برنامه‌ریز هفتگی، داشبورد تحلیل و آمار، صدای پس‌زمینه و رابط کاربری کامل فارسی (راست‌به‌چپ).
 
-## امکانات
+## امکانات اصلی
 
-- **تایمر مطالعه** — پومودورو، مدت سفارشی و زمان‌سنج با صدای پایان جلسه
-- **ردیاب برنامه‌ها** — تشخیص لحظه‌ای پنجره فعال ویندوز و دسته‌بندی هوشمند (مفید / حواس‌پرت‌کننده / خنثی / بیکار)
-- **بررسی محیط با AI** — تحلیل پنجره‌ها و تب‌های باز قبل از شروع جلسه با دو مسیر هوش مصنوعی (Google GenAI و هر endpoint سازگار با OpenAI)
-- **قفل تمرکز** — مسدودسازی برنامه‌های مزاحم حین جلسه با امکان درخواست استثنا از AI
-- **برنامه هفتگی** — پارت‌های مطالعاتی با موضوع، چک‌لیست کارها و ابزارهای مجاز
-- **داشبورد تحلیل** — امتیاز تمرکز روزانه/هفتگی/ماهانه، زنجیره روزها، تفکیک استفاده از برنامه‌ها، خروجی JSON و CSV
-- **صدای محیط** — نویز قهوه‌ای + پخش‌کننده موسیقی محلی
-- **دفترچه افکار مزاحم** — ثبت سریع فکرهای مزاحم با برچسب (`Ctrl+Alt+S`)
-- **پل مرورگر (اختیاری)** — افزونه کروم/اج برای دیدن تب واقعی فعال (فقط عنوان تب و نام دامنه)
+- **تایمر مطالعه** — پومودورو، مدت سفارشی و زمان‌سنج به همراه ویجت شناور (**Mini Widget**) روی صفحه.
+- **ردیاب لحظه‌ای برنامه‌ها** — تشخیص پنجره فعال ویندوز و دسته‌بندی هوشمند (مفید / حواس‌پرت‌کننده / خنثی / بیکار).
+- **تشخیص هوشمند با AI** — بررسی برنامه‌های ناشناخته و پلتفرم‌های ویدیویی (`youtube.com`، `aparat.com`) بر اساس **عنوان ویدیو و موضوع درس**؛ یعنی ویدیوی آموزشی مجاز می‌ماند و محتوای سرگرمی قفل می‌شود.
+- **قفل تمرکز و درخواست استثنا** — مسدودسازی برنامه‌های مزاحم حین پارت مطالعه و امکان درخواست دسترسی موقت از هوش مصنوعی (همراه با نمایش شفاف اینکه تصمیم از AI بوده یا تشخیص محلی).
+- **برنامه هفتگی** — تعریف پارت‌های مطالعاتی با موضوع، چک‌لیست کارها و ابزارهای مجاز هر پارت.
+- **داشبورد تحلیل** — امتیاز تمرکز روزانه/هفتگی/ماهانه، زنجیره روزهای مطالعه، نمودار مصرف برنامه‌ها و خروجی JSON و CSV.
+- **صدای محیط** — نویز قهوه‌ای + پخش‌کننده پوشه موسیقی محلی.
+- **دفترچه افکار مزاحم** — ثبت سریع فکرهای مزاحم با کلید میانبر سراسری (`Ctrl+Alt+S`).
+- **پل مرورگر (اختیاری)** — افزونه کروم/اج برای ارسال **فقط عنوان تب و نام دامنه** جهت تشخیص دقیق تب فعال.
 
 ## دانلود
 
-آخرین نسخه را از صفحه [Releases](../../releases) بگیرید:
+آخرین نسخه را از بخش [Releases](../../releases) دریافت کنید:
 
-- `FocusStudy Setup x.y.z.exe` — نصب‌کننده (NSIS, x64)
+- `FocusStudy Setup x.y.z.exe` — نصب‌کننده ویندوز (x64)
 - `FocusStudy-BrowserBridge-vx.y.z.zip` — افزونه مرورگر (اختیاری)
 
-> برنامه هنوز امضای دیجیتال ندارد؛ ممکن است ویندوز هشدار «ناشر ناشناس» نشان دهد.
+> برنامه هنوز امضای دیجیتال ندارد؛ ممکن است ویندوز هنگام نصب پیام «ناشر ناشناس» نمایش دهد.
 
 ## تنظیم هوش مصنوعی
 
-قابلیت‌های AI (تحلیل محیط، استثنای قفل تمرکز، بررسی برنامه‌ها) اختیاری‌اند و فقط به یک کلید API نیاز دارند که خودتان می‌سازید:
+قابلیت‌های AI اختیاری هستند و فقط به یک کلید API نیاز دارند:
 
-1. کلید رایگان از **Google AI Studio** بگیرید: https://aistudio.google.com/apikey
-2. در FocusStudy بخش **تنظیمات**: کلید را وارد کنید. مقادیر پیش‌فرض آماده‌اند:
-   - Base URL: `https://generativelanguage.googleapis.com/v1beta`
-   - مدل: `gemma-4-31b-it`
-3. در صورت نیاز، **جستجوی وب AI** را فعال کنید.
+1. یک کلید رایگان از **Google AI Studio** بسازید: <https://aistudio.google.com/apikey>
+2. در **FocusStudy ← تنظیمات** کلید را وارد کنید. مقادیر پیش‌فرض آماده هستند:
+   - **آدرس Base URL:** `https://generativelanguage.googleapis.com/v1beta`
+   - **مدل:** `gemini-3.5-flash-lite`
+3. در صورت نیاز **جستجوی وب AI** را نیز فعال کنید.
 
-هر endpoint سازگار با OpenAI (مثل LM Studio، Ollama، مدل‌های محلی Gemma) هم جواب می‌دهد — فقط Base URL را تغییر دهید. کلید API در صورت امکان با رمزنگاری ویندوز ذخیره می‌شود.
+هر endpoint سازگار با OpenAI (مثل Ollama و LM Studio) هم پشتیبانی می‌شود. کلید API با رمزنگاری ویندوز ذخیره می‌شود.
 
 ## پل مرورگر (اختیاری)
 
-افزونه مرورگر، تب واقعی فعال را به جای عنوان کلی پنجره به FocusStudy گزارش می‌دهد. فقط **عنوان تب و نام دامنه** فرستاده می‌شود — هرگز URL کامل، محتوای صفحه، کوکی یا اطلاعات ورود.
+افزونه مرورگر، تب واقعی فعال را (فقط **عنوان تب و دامنه**، بدون URL کامل یا کوکی) به FocusStudy گزارش می‌دهد:
 
-1. FocusStudy نسخه ۱.۱.۰ یا جدیدتر را نصب و اجرا کنید.
-2. فایل `FocusStudy-BrowserBridge-vx.y.z.zip` را از حالت فشرده خارج کنید و پوشه را در `edge://extensions` یا `chrome://extensions` با فعال بودن حالت توسعه، *Load unpacked* کنید.
-3. روی آیکون افزونه کلیک و شناسه (Extension ID) را کپی کنید.
-4. در FocusStudy: **تنظیمات → Browser Bridge** → شناسه را وارد و ذخیره کنید.
-5. **مرورگر را کامل ببندید و دوباره باز کنید**، سپس در پنجره افزونه دکمه «تست اتصال» را بزنید — باید «اتصال برقرار شد» را ببینید.
+1. FocusStudy را نصب و اجرا کنید.
+2. فایل `FocusStudy-BrowserBridge-vx.y.z.zip` را اکسترکت کنید و در `chrome://extensions` یا `edge://extensions` با فعال بودن **Developer mode** گزینه **Load unpacked** را بزنید.
+3. روی آیکون افزونه کلیک و **Extension ID** را کپی کنید.
+4. در FocusStudy بخش **تنظیمات ← Browser Bridge** شناسه را وارد و ذخیره کنید.
+5. **مرورگر را کامل ببندید و دوباره باز کنید** و در افزونه دکمه **تست اتصال** را بزنید.
 
-اگر تست شکست خورد، پنجره افزونه خطای دقیق native host را نشان می‌دهد. جزئیات بیشتر و ثبت دستی: [browser-extension/README.md](browser-extension/README.md)
-
-## توسعه
+## توسعه و بیلد
 
 ```bash
-npm ci            # نصب وابستگی‌ها
-npm run typecheck # بررسی تایپ
-npm test          # تست‌ها (node:test)
-npm run dev       # اجرای توسعه (Electron + Vite HMR)
+npm ci              # نصب وابستگی‌ها
+npm run typecheck   # بررسی تایپ‌های TypeScript
+npm test            # اجرای تست‌ها (node:test)
+npm run dev         # اجرای محیط توسعه (Electron + Vite)
+npm run build       # بیلد نسخه تولید
+npx electron .      # اجرای مستقیم برنامه بعد از بیلد
+npm run package     # ساخت نصب‌کننده ویندوز در پوشه release/
 ```
-
-ساخت خروجی:
-
-```bash
-npm run package   # نصب‌کننده NSIS در پوشه release
-npm run ext:zip   # زیپ افزونه مرورگر برای انتشار
-```
-
-## حریم خصوصی و امنیت
-
-- پنجره‌های برنامه با `contextIsolation: true` و بدون `nodeIntegration` اجرا می‌شوند؛ ارتباط فقط از طریق پل امن IPC.
-- پروتکل `local-media://` فقط به پوشه موسیقی تنظیم‌شده دسترسی دارد (جلوگیری از دسترسی به مسیرهای دیگر).
-- کلید API در صورت امکان با رمزنگاری ویندوز (Keychain) ذخیره می‌شود.
-- پل مرورگر فقط عنوان تب و دامنه را به native host محلی می‌فرستد؛ چیزی به‌طور مستقل از دستگاه شما خارج نمی‌شود.
 
 ## لایسنس
 

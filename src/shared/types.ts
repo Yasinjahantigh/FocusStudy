@@ -101,6 +101,7 @@ export type ReviewScope = 'session' | 'block' | 'permanent';
 export interface AIJustificationRequest {
   appName: string;
   title: string;
+  domain?: string;
   subject: string;
   blockTitle: string;
   reason: string;
@@ -110,6 +111,7 @@ export interface AIJustificationResult {
   approved: boolean;
   aiResponse: string;
   grantedDurationMinutes?: number;
+  usedAI?: boolean;
 }
 
 export interface TrackInfo {

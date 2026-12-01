@@ -79,11 +79,43 @@ export const DISTRACTING_DOMAINS = [
   'pinterest.com', '9gag.com', 'imgur.com',
 ];
 
+/**
+ * Video platforms that host both distractions and legitimate lectures/tutorials.
+ * `assessApp` routes them to AI review (with title + subject context) instead
+ * of hard-blocking, unless the user added an explicit rule.
+ */
+export const VIDEO_REVIEW_DOMAINS = ['youtube.com', 'aparat.com'];
+
+export function isVideoReviewDomain(domain?: string): boolean {
+  if (!domain) return false;
+  return VIDEO_REVIEW_DOMAINS.some(d => domainMatches(domain, d));
+}
+
 export const PRODUCTIVE_EXECUTABLES = [
-  'code.exe', 'devenv.exe', 'idea64.exe', 'pycharm64.exe', 'webstorm64.exe',
-  'notion.exe', 'obsidian.exe', 'anki.exe', 'acrobat.exe', 'winword.exe',
-  'excel.exe', 'powerpnt.exe', 'calculatorapp.exe', 'calculator.exe',
-  'explorer.exe', 'onenote.exe', 'outlook.exe',
+  'code.exe', 'cursor.exe', 'windsurf.exe', 'zed.exe', 'devenv.exe',
+  'idea64.exe', 'pycharm64.exe', 'webstorm64.exe', 'sublime_text.exe',
+  'notepad++.exe', 'notepad.exe', 'windowsterminal.exe', 'wt.exe',
+  'cmd.exe', 'powershell.exe', 'pwsh.exe',
+  'notion.exe', 'obsidian.exe', 'logseq.exe', 'joplin.exe', 'typora.exe', 'anki.exe',
+  'acrobat.exe', 'sumatrapdf.exe', 'foxitpdfreader.exe', 'foxitreader.exe', 'okular.exe',
+  'zotero.exe', 'calibre.exe', 'texstudio.exe', 'matlab.exe', 'rstudio.exe',
+  'winword.exe', 'excel.exe', 'powerpnt.exe', 'soffice.bin', 'wps.exe',
+  'calculatorapp.exe', 'calculator.exe', 'explorer.exe', 'onenote.exe', 'outlook.exe',
+  'figma.exe',
+];
+
+export const PRODUCTIVE_DOMAINS = [
+  // Study, courses & academic
+  'wikipedia.org', 'wikimedia.org', 'scholar.google.com', 'arxiv.org',
+  'khanacademy.org', 'coursera.org', 'edx.org', 'ocw.mit.edu',
+  'brilliant.org', 'quizlet.com', 'wolframalpha.com', 'desmos.com', 'geogebra.org',
+  'overleaf.com', 'kaggle.com', 'colab.research.google.com',
+  // Persian educational platforms
+  'faradars.org', 'maktabkhooneh.org', 'quera.org', 'alaatv.com',
+  // Dev & documentation
+  'github.com', 'gitlab.com', 'stackoverflow.com', 'stackexchange.com',
+  'developer.mozilla.org', 'docs.python.org', 'w3schools.com',
+  'geeksforgeeks.org', 'leetcode.com', 'hackerrank.com',
 ];
 
 /**
@@ -326,6 +358,9 @@ export function classifyApp(
     if (DISTRACTING_DOMAINS.some(d => lowerDomain === d || lowerDomain.endsWith('.' + d))) {
       return catOf('cat_distracting') || fallbackCategory('distracting');
     }
+    if (PRODUCTIVE_DOMAINS.some(d => domainMatches(lowerDomain, d))) {
+      return catOf('cat_productive') || fallbackCategory('productive');
+    }
     // Known productive domains are handled by user rules above; an unknown
     // domain on a browser is neutral (not productive).
     if (isBrowserExecutable(lowerApp)) {
@@ -406,8 +441,14 @@ export function assessApp(
   if (isSystemTrayApp(app)) return { category: fallback('neutral'), known: true, source: 'system', confidence: 1 };
   if (isAIAssistant(raw.appName, raw.title, raw.domain)) return { category: fallback('productive'), known: true, source: 'built_in', confidence: 0.95 };
   if (domain) {
+    if (isVideoReviewDomain(domain)) {
+      return { category: fallback('neutral'), known: false, source: 'fallback', confidence: 0.4 };
+    }
     if (DISTRACTING_DOMAINS.some(d => domainMatches(domain, d)) || matchesDistractingKeyword(domain.split('.')[0])) {
       return { category: fallback('distracting'), known: true, source: 'built_in', confidence: 0.94 };
+    }
+    if (PRODUCTIVE_DOMAINS.some(d => domainMatches(domain, d))) {
+      return { category: fallback('productive'), known: true, source: 'built_in', confidence: 0.92 };
     }
     if (isBrowserExecutable(app)) return { category: fallback('neutral'), known: false, source: 'fallback', confidence: 0.35 };
   }

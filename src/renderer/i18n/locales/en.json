@@ -52,7 +52,7 @@
     "apiKeyLabel": "API Key",
     "apiKeyPlaceholder": "sk-...",
     "modelLabel": "Model Name",
-    "modelPlaceholder": "gemma-4-31b-it / gemini model / custom model",
+    "modelPlaceholder": "gemini-3.5-flash-lite / custom model",
     "savedSuccess": "AI settings saved successfully!",
     "testConnection": "Test Connection",
     "testing": "Testing...",
